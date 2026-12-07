@@ -2,7 +2,7 @@
 
 Android-приложение для локального учёта долгов, свободных средств, накопительных целей и регулярных подписок.
 
-**Версия 1.2.0** · пакет com.example.debtsavings
+**Версия 1.3.0** · пакет `com.example.debtsavings`
 
 ## Что умеет
 
@@ -37,23 +37,18 @@ Android-приложение для локального учёта долгов
 - На первом запуске приложение не создаёт фиктивные кредиты и не заполняет реальные остатки примерами.
 - Все суммы и даты вводятся пользователем; перед оплатой сверяйте их с приложением банка и договором.
 
-## Полезные материалы
-
-- [Банк России — Финансовая культура](https://fincult.info/) — материалы о кредитах, досрочном погашении, вкладах и финансовом планировании.
-- [CFPB — стратегии погашения долга](https://www.consumerfinance.gov/documents/5782/cfpb_ymyg-toolkit_reducing-debt-worksheet.pdf) — сравнение «лавины» и «снежного кома».
-- [CFPB — резервный фонд](https://www.consumerfinance.gov/an-essential-guide-to-building-an-emergency-fund/) — выбор персональной цели, регулярные взносы и мониторинг прогресса.
-- [CFPB — приоритет платежей](https://files.consumerfinance.gov/f/documents/cfpb_your-money-your-goals_prioritizing-bills_tool.pdf) — оценка последствий просрочки и приоритет жилья, дохода, страхования и обязательств.
-
 ## Сборка
 
 ~~~bash
 ./gradlew testDebugUnitTest
-./gradlew assembleDebug
+./gradlew assembleRelease
 ~~~
 
-APK: app/build/outputs/apk/debug/app-debug.apk
+Релизный APK: `app/build/outputs/apk/release/app-release.apk`
 
 CI: [GitHub Actions](https://github.com/ivanivorontsov-sudo/DebtSavings/actions)
+
+Инструкция по постоянной подписи релизов: [SIGNING_SETUP.md](SIGNING_SETUP.md).
 
 ## Примечание
 
