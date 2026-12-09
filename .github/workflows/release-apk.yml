@@ -62,10 +62,17 @@ jobs:
           set -euo pipefail
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-          CERT_SHA256="$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | awk -F': ' '/certificate SHA-256 digest/ {print toupper($2); exit}' | tr -d ':[:space:]')"
+          APKSIGNER_OUT="$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk)"
+          echo "$APKSIGNER_OUT"
+          # apksigner >= 37 prints "V3.0 Signer: certificate SHA-256 digest: <hex>", older versions "Signer #1 certificate SHA-256 digest: <hex>".
+          CERT_SHA256="$(printf '%s\n' "$APKSIGNER_OUT" | sed -nE 's/^.*certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' | tr -d ':' | tr 'a-f' 'A-F' | sort -u)"
           EXPECTED_CERT_SHA256="2A74806908351CEEB5356A0D803C720F9C3BEC9B9AD4D9738562CBA9F5884CF4"
+          if [[ -z "$CERT_SHA256" ]]; then
+            echo "::error::Could not read the certificate SHA-256 digest from apksigner output."
+            exit 1
+          fi
           if [[ "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
-            echo "::error::The release APK was signed with an unexpected certificate."
+            echo "::error::The release APK was signed with an unexpected certificate: $CERT_SHA256 (expected $EXPECTED_CERT_SHA256)."
             exit 1
           fi
           echo "Подпись проверена: $CERT_SHA256" >> "$GITHUB_STEP_SUMMARY"
