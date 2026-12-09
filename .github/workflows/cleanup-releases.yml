@@ -1,28 +1,81 @@
 name: Clean superseded releases
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/cleanup-releases.yml"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry-run: только показать, что будет удалено (ничего не удалять)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
+
+concurrency:
+  group: clean-superseded-releases
+  cancel-in-progress: false
 
 jobs:
   cleanup:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Keep only the newest DebtSavings build
+      - name: Keep only the newest published release (tags are never deleted)
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # Ручной запуск без явного выбора = dry-run (безопасно).
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == false && 'false' || 'true' }}
         shell: bash
         run: |
-          keep_tag="build-1.2.0-6"
-          while IFS= read -r tag; do
+          set -euo pipefail
+
+          # Все релизы (с пагинацией). Черновики и pre-release не учитываются.
+          gh api --paginate "repos/${GH_REPO}/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false)
+                  | [.tag_name, (.published_at // .created_at)] | @tsv' > eligible.tsv
+
+          count=$(grep -c . eligible.tsv || true)
+          echo "Опубликованных релизов (без черновиков и pre-release): ${count}"
+          if [ "${count}" -lt 1 ]; then
+            echo "Защита: подходящих релизов меньше одного — ничего не делаем."
+            echo "Защита: подходящих релизов < 1, ничего не удалено." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Дата публикации — главный признак «самого нового» (так же GitHub
+          # выбирает Latest). Номер версии из тега (v1.3.0 -> 1.3.0,
+          # build-1.2.0-6 -> 1.2.0; теги-даты вида build-20261024 версией не
+          # считаются) используется только при равных датах.
+          : > ranked.tsv
+          while IFS=$'\t' read -r tag date; do
             [ -z "$tag" ] && continue
-            [ "$tag" = "$keep_tag" ] && continue
-            gh release delete "$tag" --yes --cleanup-tag
-          done < <(gh release list --limit 100 --json tagName --jq '.[].tagName')
+            ver=$(printf '%s' "$tag" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1 || true)
+            IFS='.' read -r a b c <<< "$ver"
+            printf '%s\t%s\t%s\t%s\t%s\n' "$date" "$((10#${a:-0}))" "$((10#${b:-0}))" "$((10#${c:-0}))" "$tag" >> ranked.tsv
+          done < eligible.tsv
+
+          sort -t $'\t' -k1,1r -k2,2nr -k3,3nr -k4,4nr ranked.tsv > sorted.tsv
+          keep=$(head -n 1 sorted.tsv | cut -f5)
+
+          echo "Оставляем самый новый релиз: ${keep}"
+          {
+            echo "### Clean superseded releases (dry_run=${DRY_RUN})"
+            echo "- Оставляем: **${keep}**"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          deleted=0
+          while IFS=$'\t' read -r _ _ _ _ tag; do
+            [ -z "$tag" ] && continue
+            [ "$tag" = "$keep" ] && continue
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "[dry-run] Удалили бы релиз «${tag}» (тег остаётся)."
+              echo "- [dry-run] удалили бы релиз: ${tag} (тег остаётся)" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "Удаляем релиз «${tag}» (тег остаётся)."
+              gh release delete "$tag" --yes
+              echo "- удалён релиз: ${tag} (тег оставлен)" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            deleted=$((deleted + 1))
+          done < sorted.tsv
+
+          echo "Прочих релизов: ${deleted}. Теги не удаляются."
