@@ -6,9 +6,10 @@ on:
       release_tag:
         description: "Release tag (for example v1.3.0)"
         required: false
-        default: "v1.3.0"
+        default: "v1.3.1"
         type: string
   push:
+    branches: [ main ]
     tags: ['v*', 'build-*']
 
 permissions:
@@ -16,6 +17,7 @@ permissions:
 
 jobs:
   apk:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release DebtSavings 1.3.1'))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -90,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           APK="$GITHUB_WORKSPACE/app/build/outputs/apk/release/app-release.apk"
-          OUT="$GITHUB_WORKSPACE/DebtSavings-1.3.0-release.apk"
+          OUT="$GITHUB_WORKSPACE/DebtSavings-1.3.1-release.apk"
           cp "$APK" "$OUT"
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             TAG="$GITHUB_REF_NAME"
@@ -98,8 +100,11 @@ jobs:
           elif [ -n "$RELEASE_TAG" ]; then
             TAG="$RELEASE_TAG"
             PRERELEASE=false
+          elif [ "$GITHUB_REF_TYPE" = "branch" ] && [ "$GITHUB_REF_NAME" = "main" ]; then
+            TAG="v1.3.1"
+            PRERELEASE=false
           else
-            TAG="build-1.3.0-$GITHUB_RUN_NUMBER"
+            TAG="build-1.3.1-$GITHUB_RUN_NUMBER"
             PRERELEASE=true
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -107,6 +112,6 @@ jobs:
           else
             EXTRA=()
             if [ "$PRERELEASE" = true ]; then EXTRA+=(--prerelease); fi
-            gh release create "$TAG" "$OUT" --target "$GITHUB_SHA" --title "DebtSavings 1.3.0 ($TAG)" --notes "Android buildType=release (assembleRelease). Постоянная подпись DebtSavings. SHA-256 сертификата: 2A:74:80:69:08:35:1C:EE:B5:35:6A:0D:80:3C:72:0F:9C:3B:EC:9B:9A:D4:D9:73:85:62:CB:A9:F5:88:4C:F4." "${EXTRA[@]}"
+            gh release create "$TAG" "$OUT" --target "$GITHUB_SHA" --title "DebtSavings 1.3.1 ($TAG)" --notes "DebtSavings 1.3.1: отдельные показатели накоплений и совокупного долга; обновление с сохранением локальных данных. Android buildType=release (assembleRelease). Постоянная подпись DebtSavings. SHA-256 сертификата: 2A:74:80:69:08:35:1C:EE:B5:35:6A:0D:80:3C:72:0F:9C:3B:EC:9B:9A:D4:D9:73:85:62:CB:A9:F5:88:4C:F4." "${EXTRA[@]}"
           fi
           echo "Опубликован релиз: https://github.com/ivanivorontsov-sudo/DebtSavings/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

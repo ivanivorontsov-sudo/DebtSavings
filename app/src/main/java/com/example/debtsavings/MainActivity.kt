@@ -1,8 +1,10 @@
 package com.example.debtsavings
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -78,6 +80,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spinnerCredit: Spinner
     private lateinit var textBalance: TextView
     private lateinit var labelBalance: TextView
+    private lateinit var labelDebtBalance: TextView
+    private lateinit var textDebtBalance: TextView
     private lateinit var textCreditInfo: TextView
     private lateinit var textSavingsRow: TextView
     private lateinit var cardCreditsTable: View
@@ -97,6 +101,15 @@ class MainActivity : AppCompatActivity() {
     private var selectedCreditId: String? = null
     private val prefs by lazy { getSharedPreferences(Persistence.PREFS_NAME, Context.MODE_PRIVATE) }
     private val subscriptionsForBackup = mutableListOf<Subscription>()
+    private var balancesUpdatedReceiverRegistered = false
+    private val balancesUpdatedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_BALANCES_UPDATED) return
+            loadTransactions()
+            loadCredits()
+            updateUI()
+        }
+    }
 
     private lateinit var gameScenarioCard: View
     private lateinit var gameLevelText: TextView
@@ -208,6 +221,8 @@ class MainActivity : AppCompatActivity() {
         spinnerCredit = findViewById(R.id.spinnerCredit)
         textBalance = findViewById(R.id.textBalance)
         labelBalance = findViewById(R.id.labelBalance)
+        labelDebtBalance = findViewById(R.id.labelDebtBalance)
+        textDebtBalance = findViewById(R.id.textDebtBalance)
         textCreditInfo = findViewById(R.id.textCreditInfo)
         textSavingsRow = findViewById(R.id.textSavingsRow)
         cardCreditsTable = findViewById(R.id.cardCreditsTable)
@@ -251,6 +266,27 @@ class MainActivity : AppCompatActivity() {
         PaymentReminderScheduler.scheduleNext(this)
         SubscriptionNotifier.checkAndNotify(this)
         PaymentReminders.checkAndNotify(this)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!balancesUpdatedReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                balancesUpdatedReceiver,
+                IntentFilter(ACTION_BALANCES_UPDATED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            balancesUpdatedReceiverRegistered = true
+        }
+    }
+
+    override fun onStop() {
+        if (balancesUpdatedReceiverRegistered) {
+            unregisterReceiver(balancesUpdatedReceiver)
+            balancesUpdatedReceiverRegistered = false
+        }
+        super.onStop()
     }
 
     override fun onResume() {
@@ -509,10 +545,10 @@ class MainActivity : AppCompatActivity() {
      */
     private fun reverseEffect(tx: Transaction) = Annuity.reverseEffect(credits, tx)
 
-    // Общий баланс операций учитывает только свободные средства; кредитные проводки не смешиваются с накоплениями.
-    private fun getBalance(): Double = transactions.filter { it.creditId == null }.sumOf { it.amount }
+    // Денежные средства и обязательства отображаются раздельно.
+    private fun getBalance(): Double = FinancialBalances.savings(transactions)
 
-    private fun totalDebtBalance(): Double = credits.sumOf { it.principal + it.accruedInterest + it.accruedFees }
+    private fun totalDebtBalance(): Double = FinancialBalances.totalDebt(credits)
 
     private fun updateUI() {
         val balance = getBalance()
@@ -523,9 +559,23 @@ class MainActivity : AppCompatActivity() {
             textBalance.setTextColor(getColor(R.color.savings_green))
         } else {
             labelBalance.text = "Дефицит свободных средств"
-            textBalance.text = "$absStr ₽"
+            textBalance.text = "−$absStr ₽"
             textBalance.setTextColor(getColor(R.color.debt_red))
         }
+
+        // Общая задолженность = тело + уже начисленные проценты + комиссии по всем кредитам.
+        // Отображаем обязательство отрицательным числом; начисление/платёж обновит его из тех же остатков.
+        val signedDebt = FinancialBalances.signedDebt(credits)
+        textDebtBalance.text = if (signedDebt < -0.005) {
+            "−${moneyFormat.format(abs(signedDebt))} ₽"
+        } else {
+            "0 ₽"
+        }
+        textDebtBalance.setTextColor(
+            if (signedDebt < -0.005) getColor(R.color.debt_red)
+            else getColor(R.color.text_secondary)
+        )
+
         val savingsRate = prefs.getFloat("savings_rate", 0f).toDouble()
         val savingsBalance = balance.coerceAtLeast(0.0)
         val savingsDaily = savingsBalance * savingsRate / 100.0 / 365.0

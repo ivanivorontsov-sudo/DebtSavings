@@ -6,6 +6,7 @@
     <string name="minus">−</string>
     <string name="savings">Накопления</string>
     <string name="debt">Долг</string>
+    <string name="total_debt_label">Долг по всем кредитам</string>
     <string name="journal">Журнал операций</string>
     <string name="empty_journal">Пока нет операций</string>
     <string name="undo">Отменить последнюю</string>

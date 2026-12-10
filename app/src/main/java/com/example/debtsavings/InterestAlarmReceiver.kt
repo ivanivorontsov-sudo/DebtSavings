@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 
 private const val ACTION_DAILY_INTEREST = "com.example.debtsavings.DAILY_INTEREST"
+const val ACTION_BALANCES_UPDATED = "com.example.debtsavings.BALANCES_UPDATED"
 private const val REQUEST_CODE = 7001
 
 /** Runs the accrual at the Moscow-day boundary even when the app is closed. */
@@ -21,7 +22,14 @@ class InterestAlarmReceiver : BroadcastReceiver() {
         Persistence.loadTransactions(prefs, transactions)
         Persistence.loadCredits(prefs, credits)
 
-        DailyInterest.applyIfNeeded(prefs, transactions, credits)
+        val balancesChanged = DailyInterest.applyIfNeeded(prefs, transactions, credits)
+        if (balancesChanged) {
+            // Обновляем главный экран, если ежедневное начисление или автоотметка прошли,
+            // пока приложение оставалось открытым.
+            context.sendBroadcast(
+                Intent(ACTION_BALANCES_UPDATED).setPackage(context.packageName)
+            )
+        }
         SubscriptionNotifier.checkAndNotify(context)
         // Payment reminders fire only at local 09/14/20 via PaymentReminderReceiver
         InterestAlarmScheduler.scheduleNext(context)

@@ -233,6 +233,25 @@
                 android:textColor="@color/savings_green"
                 android:fontFamily="sans-serif-medium" />
 
+            <TextView
+                android:id="@+id/labelDebtBalance"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/total_debt_label"
+                android:textSize="16sp"
+                android:textColor="@color/text_secondary" />
+
+            <TextView
+                android:id="@+id/textDebtBalance"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 ₽"
+                android:textSize="34sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_secondary"
+                android:fontFamily="sans-serif-medium" />
+
             <!-- legacy tiny dump kept hidden for safety; table replaces it -->
             <TextView
                 android:id="@+id/textCreditInfo"
